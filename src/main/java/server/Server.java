@@ -1,0 +1,82 @@
+package server;
+
+import handler.Handler;
+import router.Router;
+
+import java.io.*;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class Server implements HttpServer {
+    private final Router router;
+    private final ExecutorService pool;
+    private final int port;
+    private final HttpRequestParser parser;
+    private final HttpResponseWriter responseWriter;
+
+    public Server(Router router, int port, int poolSize) {
+        this.router = router;
+        this.port = port;
+        this.pool = Executors.newFixedThreadPool(poolSize);
+        this.parser = new HttpRequestParser();
+        this.responseWriter = new HttpResponseWriter();
+    }
+
+    @Override
+    public void start() throws IOException {
+        try (ServerSocket serverSocket = new ServerSocket(port)) {
+            System.out.println("Server started on port " + port);
+
+            while (true) {
+                Socket client = serverSocket.accept();
+                pool.submit(() -> handleClient(client));
+            }
+        }
+    }
+
+
+    private void handleClient(Socket client) {
+        try (client;
+             InputStream input = client.getInputStream();
+             OutputStream output = client.getOutputStream();
+             BufferedReader reader = new BufferedReader(new InputStreamReader(input))) {
+
+            System.out.println("New connection from " + client.getRemoteSocketAddress());
+
+            while (true) {
+                HttpRequest request = parser.parse(reader);
+                if (request == null) {
+                    System.out.println("Empty or incomplete request, waiting for next...");
+                    break;
+                }
+
+                Handler handler = router.getHandler(request.method(), request.path());
+                if (handler == null) {
+                    responseWriter.writeNotFound(output);
+                    break;
+                }
+
+                HttpResponse response = handler.handle(request);
+                responseWriter.writeResponse(output, response);
+
+                String connectionHeader = request.getHeader("Connection");
+                if (connectionHeader == null || connectionHeader.equalsIgnoreCase("close")) {
+                    break;
+                }
+            }
+
+        } catch (SocketException e) {
+            if ("Socket closed".equals(e.getMessage())) {
+                System.out.println("Client closed connection prematurely: " + client.getRemoteSocketAddress());
+            } else {
+                e.printStackTrace();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+}
