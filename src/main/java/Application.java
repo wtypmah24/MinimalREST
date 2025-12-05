@@ -28,10 +28,9 @@ public class Application {
         router.addRoute("POST", "/registration", new RegistrationHandler(encoder, userPasswordMap, userRolesMap));
         router.addRoute("POST", "/login", new LoginHandler(encoder, userPasswordMap, userRolesMap, jwtSecret, jwtTtlSeconds));
 
-        var db = new PostgresClient();
         new Thread(() -> {
-            try {
-                db.start();
+            try (var db = new PostgresClient()) {
+                db.connect();
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }

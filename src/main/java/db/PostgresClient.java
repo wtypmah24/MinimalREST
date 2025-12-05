@@ -1,44 +1,72 @@
 package db;
 
+import utils.PropsUtils;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
-public class PostgresClient {
-    private final String host = "localhost";
-    private final int port = 5432;
-    private final String user = "taras";
-    private final String password = "1";
-    private final String database = "mini_rest";
+/**
+ * <a href="https://www.postgresql.org/docs/current/protocol-message-formats.html">Read more</a>
+ */
+public class PostgresClient implements AutoCloseable {
+    private Socket socket;
+    private InputStream in;
+    private OutputStream out;
+    private final String host = PropsUtils.get("db.host", "localhost");
+    private final int port = Integer.parseInt(PropsUtils.get("db.port", "5432"));
+    private final String user = PropsUtils.get("db.user", "root");
+    private final String database = PropsUtils.get("db.database", "postgres");
+    private final ScramSha256Client scram;
 
+    public PostgresClient() {
+        String password = PropsUtils.get("db.password", "root");
+        this.scram = new ScramSha256Client(user, password);
+    }
 
-    public void start() throws Exception {
-        System.out.println("[start] Connecting to " + host + ":" + port);
-        try (Socket socket = new Socket(host, port)) {
-            InputStream in = socket.getInputStream();
-            OutputStream out = socket.getOutputStream();
+    public void connect() throws Exception {
+        socket = new Socket(host, port);
+        in = socket.getInputStream();
+        out = socket.getOutputStream();
 
-            System.out.println("[start] Sending startup message");
-            sendStartupMessage(out);
-            ScramSha256Client scram = new ScramSha256Client(user, password);
+        sendStartupMessage(out);
+        performSaslAuthentication(in, out, scram);
+        waitAuthenticationOk(in);
+        System.out.println("Connected and authenticated");
+    }
 
-            System.out.println("[start] Performing SASL authentication");
-            performSaslAuthentication(in, out, scram);
-
-            System.out.println("[start] Waiting for AuthenticationOk message");
-            waitAuthenticationOk(in);
-
-            System.out.println("[start] Authentication successful!");
-
-            System.out.println("[start] Creating users table if not exists");
-            createUsersTable(out, in);
-
-            System.out.println("[start] All done, closing connection.");
+    @Override
+    public void close() throws Exception {
+        if (socket != null) {
+            socket.close();
         }
     }
+
+    public String query(String sql) throws Exception {
+        sendQuery(out, sql);
+        StringBuilder result = new StringBuilder();
+        while (true) {
+            Message msg = readMessage(in);
+            System.out.println("[query] message type: " + msg.type);
+            System.out.println("[query] message body: " + Arrays.toString(msg.body));
+            if (msg.type == 'Z') {
+                break;
+            } else if (msg.type == 'E') {
+                printErrorResponse(msg.body);
+                throw new RuntimeException("Error executing query");
+            } else if (msg.type == 'D') {
+                result.append(new String(msg.body, StandardCharsets.UTF_8));
+            } else if (msg.type == 'C') {
+                result.append("Command complete: ").append(new String(msg.body, StandardCharsets.UTF_8)).append("\n");
+            }
+        }
+        return result.toString();
+    }
+
 
     void sendStartupMessage(OutputStream out) throws IOException {
         byte[] startup = createStartupMessage(user, database);
@@ -92,19 +120,27 @@ public class PostgresClient {
         scram.verifyServerFinalMessage(serverFinalMessage);
     }
 
-    void waitAuthenticationOk(InputStream in) throws Exception {
-        Message authOk = readMessage(in);
-        validateMessageType(authOk, 'R', "Expected AuthenticationOk (R)");
+    public void waitAuthenticationOk(InputStream in) throws Exception {
+        while (true) {
+            Message msg = readMessage(in);
 
-        int okCode = ByteBuffer.wrap(authOk.body, 0, 4).getInt();
-        if (okCode != 0) throw new RuntimeException("Authentication failed");
+            if (msg.type == 'E') {
+                printErrorResponse(msg.body);
+                throw new RuntimeException("Authentication error");
+            }
+
+            if (msg.type == 'R') {
+                int code = ByteBuffer.wrap(msg.body).getInt();
+                if (code != 0)
+                    throw new RuntimeException("Unexpected auth code: " + code);
+            }
+
+            if (msg.type == 'Z') {
+                return;
+            }
+        }
     }
 
-    void createUsersTable(OutputStream out, InputStream in) throws Exception {
-        String createTableSQL = "CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, name VARCHAR(255));";
-        sendQuery(out, createTableSQL);
-        waitReadyForQuery(in);
-    }
 
     void validateMessageType(Message msg, char expectedType, String errorMsg) {
         if (msg.type != expectedType) {
@@ -141,7 +177,6 @@ public class PostgresClient {
         out.write(buf.array());
         out.flush();
     }
-
 
     static class Message {
         char type;
@@ -209,12 +244,6 @@ public class PostgresClient {
         return data;
     }
 
-    static String bytesToHex(byte[] bytes) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : bytes) sb.append(String.format("%02X ", b));
-        return sb.toString().trim();
-    }
-
     void sendQuery(OutputStream out, String sql) throws IOException {
         System.out.println("[sendQuery] Sending query: " + sql);
         byte[] sqlBytes = sql.getBytes(StandardCharsets.UTF_8);
@@ -229,20 +258,6 @@ public class PostgresClient {
         System.out.println("[sendQuery] Query sent, length=" + (1 + length));
     }
 
-    void waitReadyForQuery(InputStream in) throws Exception {
-        while (true) {
-            Message msg = readMessage(in);
-            if (msg.type == 'Z') {
-                System.out.println("[waitReadyForQuery] Ready for query received");
-                break;
-            } else if (msg.type == 'E') {
-                System.err.println("-[waitReadyForQuery] Error response from server: " + new String(msg.body, StandardCharsets.UTF_8));
-                throw new RuntimeException("Error response received.");
-            } else {
-                System.out.println("[waitReadyForQuery] Received message type: " + msg.type);
-            }
-        }
-    }
 
     void printErrorResponse(byte[] body) {
         int i = 0;
