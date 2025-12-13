@@ -1,12 +1,15 @@
 package server;
 
 import handler.Handler;
+import middleware.Middleware;
+import middleware.MiddlewareChain;
 import router.Router;
 
 import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -17,10 +20,13 @@ public class Server implements HttpServer {
     private final HttpRequestParser parser;
     private final HttpResponseWriter responseWriter;
 
-    public Server(Router router, int port, int poolSize) {
+    private final List<Middleware> middlewares;
+
+    public Server(Router router, int port, int poolSize, List<Middleware> middlewares) {
         this.router = router;
         this.port = port;
         this.pool = Executors.newFixedThreadPool(poolSize);
+        this.middlewares = middlewares;
         this.parser = new HttpRequestParser();
         this.responseWriter = new HttpResponseWriter();
     }
@@ -59,11 +65,17 @@ public class Server implements HttpServer {
                     break;
                 }
 
-                HttpResponse response = handler.handle(request);
+                MiddlewareChain chain =
+                        new MiddlewareChain(middlewares, handler);
+
+                HttpResponse response = chain.next(request);
+                System.out.println(response);
                 responseWriter.writeResponse(output, response);
 
                 String connectionHeader = request.getHeader("Connection");
+                System.out.println("connectionHeader: " + connectionHeader);
                 if (connectionHeader == null || connectionHeader.equalsIgnoreCase("close")) {
+                    System.out.println("Connection closed");
                     break;
                 }
             }

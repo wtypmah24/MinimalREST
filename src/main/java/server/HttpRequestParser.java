@@ -39,6 +39,6 @@ public class HttpRequestParser {
             }
         }
 
-        return new HttpRequest(method, path, headers, body.toString());
+        return new HttpRequest(method, path, headers, body.toString(), new HashMap<>());
     }
 }

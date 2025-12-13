@@ -1,5 +1,6 @@
 package security;
 
+import annotations.Component;
 import utils.PropsUtils;
 
 import javax.crypto.SecretKeyFactory;
@@ -9,6 +10,7 @@ import java.security.SecureRandom;
 import java.security.spec.InvalidKeySpecException;
 import java.util.Base64;
 
+@Component
 public class MyPasswordEncoder implements PasswordEncoder {
     private static final int SALT_LENGTH = Integer.parseInt(PropsUtils.get("salt-length", "16"));
     private static final int ITERATIONS = Integer.parseInt(PropsUtils.get("iterations", "65536"));

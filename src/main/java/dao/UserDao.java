@@ -1,38 +1,71 @@
 package dao;
 
+import annotations.Component;
+import annotations.Inject;
 import db.PgConnection;
 
+@Component
 public class UserDao {
     private final PgConnection connection;
 
+    @Inject
     public UserDao(PgConnection connection) {
         this.connection = connection;
     }
 
-    /**
-     * Returns the username for the given user ID.
-     *
-     * @param id user ID
-     * @return username or null if not found
-     * @throws Exception if query execution fails
-     */
     public String getNameById(String id) throws Exception {
-        // WARNING: Simple string concatenation can cause SQL injection, use prepared statements in real code
-        String query = "SELECT name FROM users WHERE id = '" + escapeSql(id) + "'";
+        String query = "SELECT login FROM users WHERE id = '" + escapeSql(id) + "'";
 
         String result = connection.executeQuery(query);
-        // Assuming executeQuery returns all rows concatenated as a string,
-        // You may want to parse it properly according to your actual result format
 
-        // For example, if result is a CSV or just a single value:
         if (result == null || result.isEmpty()) {
             return null;
         }
 
-        // If the result contains multiple lines, take the first:
         String firstLine = result.split("\n")[0];
         return firstLine.trim();
     }
+
+    public String getPassByLogin(String login) throws Exception {
+        String query = "SELECT password FROM users WHERE login = '" + escapeSql(login) + "'";
+
+        String result = connection.executeQuery(query);
+        if (result == null || result.isEmpty()) {
+            return null;
+        }
+
+        String firstLine = result.split("\n")[0];
+        return firstLine.trim();
+    }
+
+    public String getRoleByLogin(String login) throws Exception {
+        String query = "SELECT role FROM users WHERE login = '" + escapeSql(login) + "'";
+        String result = connection.executeQuery(query);
+
+        if (result == null || result.isEmpty()) {
+            return null;
+        }
+
+        String firstLine = result.split("\n")[0];
+        return firstLine.trim();
+    }
+
+    public String register(UserDto userDto) throws Exception {
+        String name = escapeSql(userDto.login());
+        String email = escapeSql(userDto.email());
+        String role = userDto.role() != null ? escapeSql(userDto.role()) : "USER";
+        String password = escapeSql(userDto.password());
+        System.out.println("Password: " + password);
+
+        String query = "INSERT INTO users (login, email, role, password) VALUES ('"
+                + name + "', '"
+                + email + "', '"
+                + role + "', '"
+                + password + "')";
+
+        return connection.executeQuery(query);
+    }
+
 
     private String escapeSql(String input) {
         // Basic escaping for single quotes

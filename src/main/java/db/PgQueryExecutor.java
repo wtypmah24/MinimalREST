@@ -2,6 +2,8 @@ package db;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 
 import static db.PgMessageType.*;
@@ -26,29 +28,17 @@ public class PgQueryExecutor {
     public String executeQuery(String sql) throws Exception {
         writer.sendQuery(sql);
 
-        StringBuilder result = new StringBuilder();
-
         while (true) {
             Message msg = reader.readMessage();
 
             switch (msg.type()) {
                 case READY_FOR_QUERY:  // Indicates the end of query processing
-                    return result.toString();
-
                 case ERROR:  // Error response from server
                     printErrorResponse(msg.body());
                     throw new RuntimeException("Error executing query");
-
                 case DATA_ROW:  // Data row containing query results
-                    result.append(new String(msg.body(), StandardCharsets.UTF_8));
-                    break;
-
-                case COMMAND_COMPLETE:  // Command completion message
-                    result.append("Command complete: ")
-                            .append(new String(msg.body(), StandardCharsets.UTF_8))
-                            .append("\n");
-                    break;
-
+                    return readRowResult(msg).toString();
+                case COMMAND_COMPLETE:
                 case PARAMETER_STATUS:  // Parameter status updates (usually ignored)
                 case ROW_DESCRIPTION:   // Description of rows returned (ignored here)
                 case EMPTY_QUERY_RESPONSE:  // Empty query response (ignored)
@@ -107,5 +97,33 @@ public class PgQueryExecutor {
             System.err.println("-[" + field + "]- " + value);
             i++; // skip terminating zero
         }
+    }
+
+    private static StringBuilder readRowResult(Message msg) {
+        ByteBuffer buffer = ByteBuffer.wrap(msg.body());
+        buffer.order(ByteOrder.BIG_ENDIAN);
+
+        StringBuilder result = new StringBuilder();
+
+        // number of columns (Int16)
+        int columns = buffer.getShort();
+
+        for (int i = 0; i < columns; i++) {
+            // length of column (Int32)
+            int length = buffer.getInt();
+
+            if (length == -1) {
+                // NULL field
+                result.append("NULL");
+                continue;
+            }
+
+            byte[] value = new byte[length];
+            buffer.get(value);
+
+            // Append actual column value, no metadata
+            result.append(new String(value, StandardCharsets.UTF_8));
+        }
+        return result;
     }
 }

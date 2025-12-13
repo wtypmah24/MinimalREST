@@ -1,18 +1,14 @@
 package handler;
 
+import annotations.Route;
 import server.HttpRequest;
 import server.HttpResponse;
 
-import java.util.Map;
-
-public class HalloHandler implements Handler {
-
+@Route(method = "GET", path = "/hello")
+public class HalloHandler extends Handler {
     @Override
     public HttpResponse handle(HttpRequest request) {
         String body = "Hello from server!";
-        Map<String, String> headers = Map.of(
-                "Content-Type", "text/plain",
-                "Content-Length", String.valueOf(body.length()));
-        return new HttpResponse(200, "OK", headers, body);
+        return json(body);
     }
 }
