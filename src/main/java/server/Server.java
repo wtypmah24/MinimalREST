@@ -4,27 +4,32 @@ import handler.Handler;
 import middleware.Middleware;
 import middleware.MiddlewareChain;
 import router.Router;
+import utils.PropsUtils;
 
 import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.SocketException;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class Server implements HttpServer {
     private final Router router;
     private final ExecutorService pool;
-    private final int port;
+    private final int port = Integer.parseInt(PropsUtils.get("port", String.valueOf(8080)));
     private final HttpRequestParser parser;
     private final HttpResponseWriter responseWriter;
+    private static final Logger log =
+            Logger.getLogger(Server.class.getName());
+    private volatile boolean running = true;
 
     private final List<Middleware> middlewares;
 
-    public Server(Router router, int port, int poolSize, List<Middleware> middlewares) {
+    public Server(Router router, List<Middleware> middlewares) {
+        int poolSize = Integer.parseInt(PropsUtils.get("poolSize", String.valueOf(32)));
         this.router = router;
-        this.port = port;
         this.pool = Executors.newFixedThreadPool(poolSize);
         this.middlewares = middlewares;
         this.parser = new HttpRequestParser();
@@ -36,7 +41,7 @@ public class Server implements HttpServer {
         try (ServerSocket serverSocket = new ServerSocket(port)) {
             System.out.println("Server started on port " + port);
 
-            while (true) {
+            while (running) {
                 Socket client = serverSocket.accept();
                 pool.submit(() -> handleClient(client));
             }
@@ -52,43 +57,46 @@ public class Server implements HttpServer {
 
             System.out.println("New connection from " + client.getRemoteSocketAddress());
 
-            while (true) {
+            boolean keepAlive = true;
+            while (keepAlive) {
                 HttpRequest request = parser.parse(reader);
                 if (request == null) {
                     System.out.println("Empty or incomplete request, waiting for next...");
                     break;
                 }
 
-                Handler handler = router.getHandler(request.method(), request.path());
-                if (handler == null) {
-                    responseWriter.writeNotFound(output);
-                    break;
-                }
-
-                MiddlewareChain chain =
-                        new MiddlewareChain(middlewares, handler);
-
-                HttpResponse response = chain.next(request);
-                System.out.println(response);
+                HttpResponse response = processRequest(request);
                 responseWriter.writeResponse(output, response);
 
                 String connectionHeader = request.getHeader("Connection");
-                System.out.println("connectionHeader: " + connectionHeader);
-                if (connectionHeader == null || connectionHeader.equalsIgnoreCase("close")) {
-                    System.out.println("Connection closed");
-                    break;
-                }
+                keepAlive = connectionHeader == null || !connectionHeader.equalsIgnoreCase("close");
             }
 
-        } catch (SocketException e) {
+            System.out.println("Connection closed");
+
+        } catch (IOException e) {
             if ("Socket closed".equals(e.getMessage())) {
-                System.out.println("Client closed connection prematurely: " + client.getRemoteSocketAddress());
+                log.info("Client closed connection: " + client.getRemoteSocketAddress());
             } else {
-                e.printStackTrace();
+                log.log(Level.WARNING,
+                        "Socket error for client " + client.getRemoteSocketAddress(),
+                        e);
             }
-        } catch (Exception e) {
-            e.printStackTrace();
         }
     }
 
+    private HttpResponse processRequest(HttpRequest request) {
+        Handler handler = router.getHandler(request.method(), request.path());
+        if (handler == null) {
+            return HttpResponse.notFound();
+        }
+
+        MiddlewareChain chain = new MiddlewareChain(middlewares, handler);
+        return chain.next(request);
+    }
+
+    public void stop() {
+        running = false;
+        pool.shutdown();
+    }
 }

@@ -15,6 +15,18 @@ public record HttpResponse(int statsCode, String statusMessage, Map<String, Stri
         );
     }
 
+    public static HttpResponse notFound() {
+        return new HttpResponse(
+                404,
+                "NOT FOUND",
+                Map.of(
+                        "Content-Type", "text/plain"
+                ),
+                "NOT FOUND"
+        );
+    }
+
+
     public static HttpResponse unauthorized(String message) {
         return new HttpResponse(
                 401,

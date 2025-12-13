@@ -4,7 +4,6 @@ import middleware.MiddlewareRegistrar;
 import router.RouteRegistrar;
 import router.Router;
 import server.Server;
-import utils.PropsUtils;
 
 import java.util.List;
 
@@ -19,8 +18,13 @@ public class Application {
         List<Middleware> middlewares =
                 MiddlewareRegistrar.loadMiddlewares(container, "middleware");
 
-        int port = Integer.parseInt(PropsUtils.get("port", String.valueOf(8080)));
+        Server server = new Server(router, middlewares);
 
-        new Server(router, port, 32, middlewares).start();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("Shutdown signal received");
+            server.stop();
+        }));
+
+        server.start();
     }
 }
