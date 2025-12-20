@@ -16,13 +16,17 @@ public record HttpResponse(int statsCode, String statusMessage, Map<String, Stri
     }
 
     public static HttpResponse notFound() {
+        String body = "NOT FOUND";
         return new HttpResponse(
                 404,
                 "NOT FOUND",
                 Map.of(
-                        "Content-Type", "text/plain"
+                        "Content-Type", "text/plain",
+                        "Content-Length", String.valueOf(
+                                body.getBytes(StandardCharsets.UTF_8).length
+                        )
                 ),
-                "NOT FOUND"
+                body
         );
     }
 

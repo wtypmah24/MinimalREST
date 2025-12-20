@@ -55,8 +55,8 @@ public abstract class Handler {
         return error(400, "Bad Request", message);
     }
 
-    protected HttpResponse notFound(String message) {
-        return error(404, "Not Found", message);
+    protected HttpResponse notFound() {
+        return error(404, "Not Found", "User not found");
     }
 
     protected HttpResponse serverError(String message) {
@@ -75,5 +75,4 @@ public abstract class Handler {
         if (index >= parts.length) return null;
         return parts[index];
     }
-
 }

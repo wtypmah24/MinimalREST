@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import static db.PgMessageType.*;
 
@@ -17,40 +18,53 @@ public class PgQueryExecutor {
         this.writer = new PgMessageWriter(out);
     }
 
-    /**
-     * Executes a SQL query by sending it to the server and reading responses until the
-     * ReadyForQuery message is received, signaling the end of the query.
-     *
-     * @param sql SQL query string
-     * @return accumulated results or command completion messages as a String
-     * @throws Exception if an error occurs during query execution or reading responses
-     */
-    public String executeQuery(String sql) throws Exception {
-        writer.sendQuery(sql);
+    public String executePreparedStatement(String sql, Object... params) throws Exception {
+        writer.sendPreparedStatement(sql, params);
+
+        String commandResult = null;
 
         while (true) {
             Message msg = reader.readMessage();
 
             switch (msg.type()) {
-                case READY_FOR_QUERY:  // Indicates the end of query processing
-                case ERROR:  // Error response from server
-                    printErrorResponse(msg.body());
-                    throw new RuntimeException("Error executing query");
-                case DATA_ROW:  // Data row containing query results
+
+                case DATA_ROW:
                     return readRowResult(msg).toString();
+
                 case COMMAND_COMPLETE:
-                case PARAMETER_STATUS:  // Parameter status updates (usually ignored)
-                case ROW_DESCRIPTION:   // Description of rows returned (ignored here)
-                case EMPTY_QUERY_RESPONSE:  // Empty query response (ignored)
-                case NOTICE_RESPONSE:  // Notice response messages (ignored)
+                    commandResult = parseCommandComplete(msg.body());
+                    break;
+
+                case ERROR:
+                    printErrorResponse(msg.body());
+                    throw new RuntimeException("Error executing prepared statement");
+
+                case READY_FOR_QUERY:
+                    return commandResult;
+
+                case PARAMETER_STATUS:
+                case ROW_DESCRIPTION:
+                case EMPTY_QUERY_RESPONSE:
+                case PARSE_COMPLETE:
+                    System.out.println("[PgQueryExecutor] ParseComplete");
+                case BIND_COMPLETE:
+                    System.out.println("[PgQueryExecutor] BindComplete");
+                    break;
+                case NOTICE_RESPONSE:
                     break;
 
                 default:
-                    System.out.println("[PgQueryExecutor] Unknown message type: " + msg.type());
-                    break;
+                    System.out.println("[PgQueryExecutor] Unknown message: " + Arrays.toString(msg.body()));
             }
         }
     }
+
+
+    private String parseCommandComplete(byte[] body) {
+        // "INSERT 0 1\0"
+        return new String(body, 0, body.length - 1, StandardCharsets.UTF_8);
+    }
+
 
     /**
      * Waits for AuthenticationOk message from the server after authentication handshake.
