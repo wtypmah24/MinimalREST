@@ -1,6 +1,7 @@
 package db;
 
 public enum PgMessageType {
+    //Backend -- Frontend
     AUTHENTICATION('R'),
     ERROR('E'),
     READY_FOR_QUERY('Z'),
@@ -10,7 +11,16 @@ public enum PgMessageType {
     ROW_DESCRIPTION('T'),
     EMPTY_QUERY_RESPONSE('I'),
     NOTICE_RESPONSE('N'),
+
+    //Frontend -- Backend
     QUERY('Q'),
+    PARSE('P'),
+    BIND('B'),
+    SYNC('S'),
+    EXECUTE('E'),
+
+    PARSE_COMPLETE('1'),
+    BIND_COMPLETE('2'),
 
     UNKNOWN('\0');
 

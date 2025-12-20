@@ -16,8 +16,8 @@ public class PgConnection implements AutoCloseable {
         this.executor = new PgQueryExecutor(client.getInputStream(), client.getOutputStream());
     }
 
-    public String executeQuery(String sql) throws Exception {
-        return executor.executeQuery(sql);
+    public String executePrepared(String sql, Object... params) throws Exception {
+        return executor.executePreparedStatement(sql, params);
     }
 
     @Override

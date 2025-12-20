@@ -32,7 +32,7 @@ public class UserHandler extends Handler {
             return badRequest("Name not found");
         }
         if (name == null) {
-            return notFound("User not found");
+            return notFound();
         }
 
         String body = "{ \"id\": \"" + id + "\", \"name\": \"" + name + "\" }";
