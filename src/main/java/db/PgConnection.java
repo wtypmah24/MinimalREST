@@ -25,4 +25,3 @@ public class PgConnection implements AutoCloseable {
         pool.returnClient(client);
     }
 }
-
