@@ -19,7 +19,7 @@ public class UserDao {
     }
 
     public String getIdByName(String name) throws Exception {
-        String sql = "SELECT id FROM users WHERE name = $1";
+        String sql = "SELECT id FROM users WHERE login = $1";
         return connection.executePrepared(sql, name);
     }
 

@@ -99,10 +99,10 @@ public class Server implements HttpServer {
         System.out.println("queryParams: " + request.attributes());
 
         // 2. strip query string for routing
-        String path = rawPath.split("\\?", 2)[0];
+        String sanitized = rawPath.replaceAll("(?<=[?&])([^=&]+)=[^&]*", "$1=");
 
         // 3. match route
-        RouteMatch match = router.match(request.method(), rawPath);
+        RouteMatch match = router.match(request.method(), sanitized);
         if (match == null) {
             return HttpResponse.notFound();
         }
