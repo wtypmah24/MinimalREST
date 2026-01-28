@@ -18,6 +18,11 @@ public class UserDao {
         return connection.executePrepared(sql, id);
     }
 
+    public String getIdByName(String name) throws Exception {
+        String sql = "SELECT id FROM users WHERE login = $1";
+        return connection.executePrepared(sql, name);
+    }
+
     public String getPassByLogin(String login) throws Exception {
         String sql = "SELECT password FROM users WHERE login = $1";
         return connection.executePrepared(sql, login);

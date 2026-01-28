@@ -1,8 +1,9 @@
 package server;
 
-import handler.Handler;
 import middleware.Middleware;
 import middleware.MiddlewareChain;
+import router.QueryStringParser;
+import router.RouteMatch;
 import router.Router;
 import utils.PropsUtils;
 
@@ -10,6 +11,7 @@ import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
@@ -86,14 +88,37 @@ public class Server implements HttpServer {
     }
 
     private HttpResponse processRequest(HttpRequest request) {
-        Handler handler = router.getHandler(request.method(), request.path());
-        if (handler == null) {
+
+        String rawPath = request.path();
+
+        // 1. parse query params
+        Map<String, String> queryParams =
+                QueryStringParser.parse(rawPath);
+        request.setAttribute("queryParams", queryParams);
+
+        System.out.println("queryParams: " + request.attributes());
+
+        // 2. strip query string for routing
+        String sanitized = rawPath.replaceAll("(?<=[?&])([^=&]+)=[^&]*", "$1=");
+
+        // 3. match route
+        RouteMatch match = router.match(request.method(), sanitized);
+        if (match == null) {
             return HttpResponse.notFound();
         }
 
-        MiddlewareChain chain = new MiddlewareChain(middlewares, handler);
+        System.out.println("match: " + match);
+
+        // 4. put path params
+        request.setAttribute("pathParams", match.pathParams());
+
+        // 5. run middleware + handler
+        MiddlewareChain chain =
+                new MiddlewareChain(middlewares, match.handler());
+
         return chain.next(request);
     }
+
 
     public void stop() {
         running = false;

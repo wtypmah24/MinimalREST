@@ -41,7 +41,6 @@ public class LoginUserHandler extends Handler {
     }
 
     protected HttpResponse process(String login, String password) {
-
         String storedHash = loadPassword(login);
         if (storedHash == null) {
             return error(401, "Unauthorized", "User not found");

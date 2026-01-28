@@ -2,36 +2,38 @@ package handler;
 
 import annotations.Component;
 import annotations.Inject;
+import annotations.Public;
 import annotations.Route;
 import dao.UserDao;
 import server.HttpRequest;
 import server.HttpResponse;
 
+@Public
 @Component
-@Route(method = "GET", path = "/user/2")
-public class UserHandler extends Handler {
-
+@Route(method = "GET", path = "/user?name=")
+public class GetUserIdByLoginHandler extends Handler {
     private final UserDao userDao;
 
     @Inject
-    public UserHandler(UserDao userDao) {
+    public GetUserIdByLoginHandler(UserDao userDao) {
         this.userDao = userDao;
     }
 
     @Override
     public HttpResponse handle(HttpRequest request) {
-        String id = getPathParam(request, 2);
-        if (id == null) {
-            return badRequest("Expected /user/{id}");
+        String name = request.getQueryParam("name");
+        System.out.println("name: " + name);
+        if (name == null) {
+            return badRequest("Expected /user?name=");
         }
 
-        String name;
+        String id;
         try {
-            name = userDao.getNameById(id);
+            id = userDao.getIdByName(name);
         } catch (Exception e) {
             return badRequest("Name not found");
         }
-        if (name == null) {
+        if (id == null) {
             return notFound();
         }
 
